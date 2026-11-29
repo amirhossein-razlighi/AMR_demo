@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaussian Splatting SLAM · interactive demos</title>
+<meta name="description" content="Play with the ideas behind Gaussian Splatting SLAM (Matsuki et al., CVPR 2024): one Gaussian, alpha blending, tracking, mapping, keyframes and drift.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">AMR reading club · University of Cyprus</p>
+    <h1>Gaussian Splatting SLAM, <span class="acc">hands on</span></h1>
+    <p class="sub">Interactive companions to our talk on <a href="https://arxiv.org/abs/2312.06741" target="_blank" rel="noopener">Matsuki, Murai, Kelly &amp; Davison, CVPR 2024</a>. Every demo is a small simulation in your browser: drag, slide, press play.</p>
+    <p class="by">Amir Razlighi · Arina Kostina</p>
+    <nav class="chips">
+      <a href="#gaussian">1 · One Gaussian</a>
+      <a href="#blend">2 · Rendering</a>
+      <a href="#tracking">3 · Tracking</a>
+      <a href="#mapping">4 · Mapping</a>
+      <a href="#keyframes">5 · Keyframes</a>
+      <a href="#drift">6 · Drift</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="gaussian" class="demo">
+  <div class="head"><span class="num">1</span><div><h2>Play with one 3D Gaussian</h2>
+  <p>A 3D Gaussian is a soft blob: a centre <b class="c-acc">μ</b>, a shape <b class="c-gold">Σ = R S Sᵀ Rᵀ</b> (rotation and scale), an <b class="c-pink">opacity</b> and a <b>colour</b>. Drag the big view to orbit. The small view is a fixed camera: try the <i>needle</i> preset to see why one view can't tell a ball from a needle.</p></div></div>
+  <div class="grid2">
+    <div class="stage">
+      <canvas id="g-main" width="640" height="480"></canvas>
+      <div class="inset"><canvas id="g-cam" width="240" height="180"></canvas><span>what the camera sees</span></div>
+    </div>
+    <div class="controls">
+      <div class="group"><h4 class="c-acc">position μ</h4>
+        <label>x<input type="range" id="g-mx" min="-1.5" max="1.5" step="0.01" value="0"></label>
+        <label>y<input type="range" id="g-my" min="-1.5" max="1.5" step="0.01" value="0"></label>
+        <label>z<input type="range" id="g-mz" min="-1" max="1.5" step="0.01" value="0.2"></label></div>
+      <div class="group"><h4 class="c-gold">scale s</h4>
+        <label>s₁<input type="range" id="g-sx" min="0.05" max="1.6" step="0.01" value="0.7"></label>
+        <label>s₂<input type="range" id="g-sy" min="0.05" max="1.6" step="0.01" value="0.4"></label>
+        <label>s₃<input type="range" id="g-sz" min="0.05" max="1.6" step="0.01" value="0.4"></label></div>
+      <div class="group"><h4 class="c-good">rotation R</h4>
+        <label>yaw<input type="range" id="g-ry" min="-180" max="180" step="1" value="30"></label>
+        <label>pitch<input type="range" id="g-rp" min="-90" max="90" step="1" value="0"></label>
+        <label>roll<input type="range" id="g-rr" min="-180" max="180" step="1" value="0"></label></div>
+      <div class="group"><h4 class="c-pink">opacity &amp; colour</h4>
+        <label>o<input type="range" id="g-op" min="0" max="1" step="0.01" value="0.9"></label>
+        <label>hue<input type="range" id="g-hue" min="0" max="360" step="1" value="225"></label></div>
+      <div class="btns"><button id="g-needle">needle preset</button><button id="g-ball">ball</button><button id="g-anim">animate</button><button id="g-reset" class="ghost">reset</button></div>
+      <pre id="g-readout" class="readout"></pre>
+    </div>
+  </div>
+</section>
+
+<section id="blend" class="demo">
+  <div class="head"><span class="num">2</span><div><h2>Rendering one pixel: alpha blending</h2>
+  <p>A pixel looks along a ray and meets splats sorted front to back. Each takes a share <b>wᵢ = Tᵢ αᵢ</b> of the light that is left, <b class="c-gold">Tᵢ = Π(1 − αⱼ)</b>. The same weights also give the rendered depth. Change the opacities, or flip the order.</p></div></div>
+  <div class="grid2">
+    <div class="stage"><canvas id="b-cv" width="640" height="420"></canvas></div>
+    <div class="controls">
+      <div class="group"><h4>opacities α</h4>
+        <label class="c-bad">α₁ (red, near)<input type="range" id="b-a0" min="0" max="1" step="0.01" value="0.6"></label>
+        <label class="c-good">α₂ (green)<input type="range" id="b-a1" min="0" max="1" step="0.01" value="0.5"></label>
+        <label class="c-acc">α₃ (blue, far)<input type="range" id="b-a2" min="0" max="1" step="0.01" value="0.9"></label></div>
+      <div class="btns"><button id="b-flip">flip order</button><button id="b-reset" class="ghost">reset</button></div>
+      <div id="b-out" class="readout"></div>
+    </div>
+  </div>
+</section>
+
+<section id="tracking" class="demo">
+  <div class="head"><span class="num">3</span><div><h2>Tracking: freeze the map, move the camera</h2>
+  <p>The map (top view, left) is frozen. The <b class="c-acc">blue</b> window is where the photo was really taken. Drag the <b class="c-gold">gold</b> window to a wrong start (or press <i>random start</i>), then <i>optimise</i>: the pose follows the gradient of the photometric error until the difference image goes dark. Then switch to <i>sharp</i> Gaussians and see how often it gets stuck: that's the basin of convergence.</p></div></div>
+  <div class="grid2">
+    <div class="stage"><canvas id="t-map" width="640" height="480"></canvas></div>
+    <div class="controls">
+      <div class="imgs3"><figure><canvas id="t-photo" width="96" height="72"></canvas><figcaption class="c-acc">photo</figcaption></figure>
+        <figure><canvas id="t-render" width="96" height="72"></canvas><figcaption class="c-gold">render at guess</figcaption></figure>
+        <figure><canvas id="t-diff" width="96" height="72"></canvas><figcaption>difference</figcaption></figure></div>
+      <div class="seg"><button id="t-soft" class="on">soft Gaussians</button><button id="t-sharp">sharp Gaussians</button></div>
+      <label>rotation of the guess<input type="range" id="t-rot" min="-30" max="30" step="0.5" value="8"></label>
+      <div class="btns"><button id="t-go" class="primary">optimise pose</button><button id="t-rand">random start</button><button id="t-trial">run 20 trials</button></div>
+      <canvas id="t-loss" width="400" height="90" class="spark"></canvas>
+      <div id="t-out" class="readout"></div>
+      <p class="tag">map frozen · only the 3 pose numbers move (x, y, θ). The paper does this in 3D with 6 numbers and an analytic SE(3) Jacobian.</p>
+    </div>
+  </div>
+</section>
+
+<section id="mapping" class="demo">
+  <div class="head"><span class="num">4</span><div><h2>Mapping: two views pin down depth</h2>
+  <p>Top view of a room. Keyframe <b class="c-acc">K0</b> put one Gaussian per pixel at a <i>guessed</i> depth: from K0 everything looks right. <b class="c-gold">K1</b> sees the same scene from elsewhere and disagrees. <i>Optimise map</i> slides every Gaussian along its K0 ray until both views agree. Then <i>prune</i> the ones no view supports. Give K1 a pose error and turn on <i>also optimise K1 pose</i>: that's joint optimisation, like bundle adjustment.</p></div></div>
+  <div class="grid2">
+    <div class="stage"><canvas id="m-cv" width="640" height="520"></canvas></div>
+    <div class="controls">
+      <div class="strips"><div><span class="c-acc">K0</span> photo / render<canvas id="m-k0" width="48" height="2"></canvas></div>
+        <div><span class="c-gold">K1</span> photo / render<canvas id="m-k1" width="48" height="2"></canvas></div></div>
+      <div class="btns"><button id="m-go" class="primary">optimise map</button><button id="m-prune">prune</button><button id="m-reset" class="ghost">new guess</button></div>
+      <label>K1 pose error<input type="range" id="m-perr" min="0" max="1" step="0.01" value="0"></label>
+      <div class="seg"><button id="m-freeze-map">freeze map</button><button id="m-opt-pose">also optimise K1 pose</button></div>
+      <div id="m-out" class="readout"></div>
+    </div>
+  </div>
+</section>
+
+<section id="keyframes" class="demo">
+  <div class="head"><span class="num">5</span><div><h2>Keyframes: keep a frame when the view changes</h2>
+  <p>The camera scans along the room. We compare the Gaussians it sees now with those the last keyframe saw (overlap = <b>IoU</b>). When overlap drops below the threshold, a new <b class="c-gold">keyframe</b> is stamped. Only the last 8 are optimised (the window); older ones are frozen. The paper uses 0.90 on TUM.</p></div></div>
+  <div class="grid2">
+    <div class="stage"><canvas id="k-cv" width="640" height="480"></canvas></div>
+    <div class="controls">
+      <label>threshold<input type="range" id="k-th" min="0.5" max="0.98" step="0.01" value="0.9"></label>
+      <label>time<input type="range" id="k-t" min="0" max="1" step="0.001" value="0"></label>
+      <div class="btns"><button id="k-play" class="primary">play</button><button id="k-reset" class="ghost">restart</button></div>
+      <canvas id="k-plot" width="400" height="110" class="spark"></canvas>
+      <div id="k-out" class="readout"></div>
+    </div>
+  </div>
+</section>
+
+<section id="drift" class="demo">
+  <div class="head"><span class="num">6</span><div><h2>Drift, and what loop closure would fix</h2>
+  <p>Every frame's pose has a tiny error, and they add up. Map points are placed with the <i>estimated</i> poses, so when the camera comes back the map gets a misaligned <b class="c-bad">ghost</b>. This paper has no loop closure. Press <i>close the loop</i> to see what one would do: pull the path shut and move every point placed with the drifted poses.</p></div></div>
+  <div class="grid2">
+    <div class="stage"><canvas id="d-cv" width="640" height="480"></canvas></div>
+    <div class="controls">
+      <label>error per step<input type="range" id="d-err" min="0" max="1" step="0.01" value="0.6"></label>
+      <label>seed<input type="range" id="d-seed" min="1" max="30" step="1" value="7"></label>
+      <div class="btns"><button id="d-walk" class="primary">walk the loop</button><button id="d-close">close the loop</button><button id="d-reset" class="ghost">reset</button></div>
+      <div id="d-out" class="readout"></div>
+      <p class="tag">TUM monocular ATE: 3.96 cm for this paper vs 1.60 cm for ORB-SLAM2, which has loop closure.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+<footer class="wrap foot">
+  <p>All demos are simplified 2D/3D simulations written for teaching; they follow the paper's ideas, not its code. Paper: <a href="https://rmurai.co.uk/projects/GaussianSplattingSLAM/" target="_blank" rel="noopener">project page</a> · <a href="https://arxiv.org/abs/2312.06741" target="_blank" rel="noopener">arXiv 2312.06741</a>.</p>
+</footer>
+<script src="js/common.js"></script>
+<script src="js/gaussian.js"></script>
+<script src="js/blend.js"></script>
+<script src="js/tracking.js"></script>
+<script src="js/mapping.js"></script>
+<script src="js/keyframes.js"></script>
+<script src="js/drift.js"></script>
+</body>
+</html>
